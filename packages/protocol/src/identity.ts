@@ -164,6 +164,21 @@ export class Identity {
   }
 }
 
+/** A 65-byte uncompressed P-256 point as a public JWK, or null if it isn't
+ *  one. Keys are imported as JWK rather than "raw": every runtime the game
+ *  uses accepts JWK, while celld (Homeflare's Workers runtime) rejects raw EC
+ *  keys. */
+function publicJwk(raw: Uint8Array | null): JsonWebKey | null {
+  if (!raw || raw.length !== PUBLIC_KEY_BYTES || raw[0] !== 0x04) return null;
+  return {
+    kty: "EC",
+    crv: "P-256",
+    x: toBase64Url(raw.subarray(1, 33)),
+    y: toBase64Url(raw.subarray(33, 65)),
+    ext: true,
+  };
+}
+
 /** Someone else's public key, read as an agreement key. Cached like the
  *  verifiers above and for the same reason. */
 const agreers = new Map<MemberKey, CryptoKey | null>();
@@ -174,9 +189,9 @@ export async function agreementPublicKey(key: MemberKey): Promise<CryptoKey | nu
 
   let imported: CryptoKey | null = null;
   try {
-    const raw = fromBase64Url(key);
-    if (raw && raw.length === PUBLIC_KEY_BYTES) {
-      imported = await subtle().importKey("raw", raw as BufferSource, AGREE_ALGORITHM, false, []);
+    const jwk = publicJwk(fromBase64Url(key));
+    if (jwk) {
+      imported = await subtle().importKey("jwk", jwk, AGREE_ALGORITHM, false, []);
     }
   } catch {
     imported = null;
@@ -214,13 +229,11 @@ async function importVerifier(key: MemberKey): Promise<CryptoKey | null> {
   const cached = verifiers.get(key);
   if (cached !== undefined) return cached;
 
-  const raw = fromBase64Url(key);
+  const jwk = publicJwk(fromBase64Url(key));
   let imported: CryptoKey | null = null;
-  if (raw && raw.length === PUBLIC_KEY_BYTES && raw[0] === 0x04) {
+  if (jwk) {
     try {
-      imported = await subtle().importKey("raw", raw as BufferSource, KEY_ALGORITHM, true, [
-        "verify",
-      ]);
+      imported = await subtle().importKey("jwk", jwk, KEY_ALGORITHM, true, ["verify"]);
     } catch {
       imported = null;
     }
