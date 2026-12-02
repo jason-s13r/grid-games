@@ -1,5 +1,12 @@
 # Changelog
 
+## protocol@1.2.1 (2026-12-02)
+
+### Fixes
+
+- apply patch for celld compatibility.
+
+
 ## protocol@1.2.0 (2026-10-31)
 
 ### Features
